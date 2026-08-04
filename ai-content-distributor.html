@@ -3,6 +3,161 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 内容分发 · 分发物料生成器 v0.2</title>
+<style>
+  :root{--bg:#0f1216;--card:#171b21;--line:#2a313a;--txt:#e6e9ee;--dim:#9aa4b2;--acc:#4f9cff;--ok:#33c27f;--warn:#f0a132}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--txt);line-height:1.6}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 18px 60px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin:0 0 14px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:18px}
+  .seg button{background:transparent;color:var(--dim);border:0;padding:8px 16px;font-size:14px;cursor:pointer}
+  .seg button.on{background:var(--acc);color:#fff;font-weight:600}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  h2{font-size:15px;margin:0 0 4px}
+  .cardsub{color:var(--dim);font-size:12px;margin:0 0 10px}
+  label{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
+  input,select,textarea{width:100%;background:#0f1319;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:10px 12px;font-size:15px;font-family:inherit}
+  textarea{min-height:120px;resize:vertical}
+  .row{display:flex;gap:12px}.row>div{flex:1}
+  button{width:100%;margin-top:14px;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:600;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  .out{white-space:pre-wrap;background:#0f1319;border:1px solid var(--line);border-radius:9px;padding:14px;font-size:12px;max-height:260px;overflow:auto;margin-top:12px;display:none}
+  .copy{background:var(--ok)}
+  .ai{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .ai button{flex:1;min-width:110px;margin-top:0;background:#232a33;color:var(--txt);font-size:13px;font-weight:500;padding:10px}
+  .chk{display:inline-flex;align-items:center;gap:6px;margin:4px 12px 4px 0;font-size:14px;color:var(--txt)}
+  .chk input{width:auto}
+  .note{font-size:12px;color:var(--dim);margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI 内容分发 · 分发物料生成器 <span style="color:var(--dim);font-size:13px">v0.2</span></h1>
+  <p class="sub">Morgan AI Studio · V3 —— 贴入一条源内容，一键生成短视频切片、图文、多平台三套 Prompt，直达 AI。纯本机、不上传、不存密钥。</p>
+  <div class="seg" id="seg">
+    <button id="seg_cn" onclick="setVer('cn')">🇨🇳 国内</button>
+    <button id="seg_intl" onclick="setVer('intl')">🌏 国际</button>
+  </div>
+  <div class="card">
+    <label>源内容 *（把一条完整内容整段贴进来）</label>
+    <textarea id="src" placeholder="例如：把 V2 直播助手产出的一篇直播稿贴这里……"></textarea>
+    <button class="copy" onclick="clearSrc()" style="background:transparent;color:var(--dim);border:1px solid var(--line);font-size:13px">清空源内容</button>
+  </div>
+  <div class="card">
+    <h2>1 · 短视频切片</h2>
+    <p class="cardsub">源内容 → 多条独立短视频脚本（钩子+口播+字幕+时长）</p>
+    <div class="row">
+      <div><label>条数</label><input id="clip_n" value="4 条"></div>
+      <div><label>平台</label><select id="clip_p"></select></div>
+    </div>
+    <button onclick="genClip()">生成切片 Prompt</button>
+    <div class="out" id="clip_out"></div>
+    <div class="ai" id="clip_ai" style="display:none"></div>
+  </div>
+  <div class="card">
+    <h2>2 · 图文改写</h2>
+    <p class="cardsub">源内容 → 图文（依平台适配）</p>
+    <label>目标平台</label>
+    <select id="tw_p"></select>
+    <button onclick="genTuwen()">生成图文 Prompt</button>
+    <div class="out" id="tw_out"></div>
+    <div class="ai" id="tw_ai" style="display:none"></div>
+  </div>
+  <div class="card">
+    <h2>3 · 多平台适配</h2>
+    <p class="cardsub">源内容 → 勾选的平台各出一个适配版本</p>
+    <div id="mp_boxes"></div>
+    <button onclick="genMulti()">生成多平台 Prompt</button>
+    <div class="out" id="mp_out"></div>
+    <div class="ai" id="mp_ai" style="display:none"></div>
+  </div>
+  <p class="note">流程：生成 Prompt → 直达 AI 出成品 → 人工过一遍 → 各平台发布 → 表现记进复盘看板。所有 Prompt 与本工具同源，见 HQ 仓库 prompts/分发。</p>
+</div>
+<script>
+var NL=String.fromCharCode(10);
+var CN_AI=[["豆包","https://www.doubao.com/chat/"],["Kimi","https://kimi.moonshot.cn/"],["DeepSeek","https://chat.deepseek.com/"],["通义","https://tongyi.aliyun.com/"]];
+var INTL_AI=[["ChatGPT","https://chatgpt.com/"],["Claude","https://claude.ai/new"],["Gemini","https://gemini.google.com/"],["Grok","https://grok.com/"]];
+var CN_CLIP=["抖音","视频号","小红书","B站"];
+var INTL_CLIP=["TikTok","YouTube Shorts","Instagram Reels","X (Twitter)"];
+var CN_TW=["小红书","公众号"];
+var INTL_TW=["Instagram","Blog / 博客"];
+var CN_MP=["抖音","视频号","小红书","公众号"];
+var INTL_MP=["TikTok","YouTube","Instagram","X (Twitter)"];
+var P_CLIP=[
+"你是中文短视频内容策划。用户会给你一段较长的内容（直播稿或文章）。你的任务：从中切出若干条“能独立看懂、各有一个爆点”的短视频脚本。",
+"",
+"要求：",
+"1. 每条独立。观众只刷到这一条也能看懂、有收获。",
+"2. 每条包含四部分：【钩子】前3秒第一句、【口播】30~45秒正文（口语、短句、每句独立成行）、【字幕】3~5条关键字幕点（每条不超12字）、【时长】预估秒数。",
+"3. 只从原内容提炼，不编造；可重组语言让它更抓人。",
+"4. 每条给一个一句话选题名。条与条之间用四个减号分隔。",
+"",
+"输出直接从第 1 条开始。"
+].join(NL);
+var P_TW=[
+"你是内容编辑。用户给你一段偏口语的内容。把它改写成适合阅读的图文，按用户指定平台产出。",
+"",
+"若是【小红书】：中文；标题不超20字带1~2个 emoji；正文分点短段、多换行和 emoji 小标；结尾一句互动引导 + 5~8个话题标签。",
+"若是【公众号】：中文；主标题+副标题两行；正文有小标题分段、每段不超4行；结尾总结+引导关注。",
+"若是【Instagram】：英文；简洁有钩子的 caption + 一组话题标签。",
+"若是【Blog / 博客】：英文；结构清晰、有小标题、适合深读。",
+"",
+"只从原内容提炼，不编造。输出成品，不要解释。"
+].join(NL);
+var P_MP=[
+"你是多平台内容运营。用户给一段内容和目标平台列表。为每个平台各产出一个适配版本。",
+"",
+"各平台风格基准：抖音/视频号/TikTok=极短开场、强钩子、口语、节奏快；小红书/Instagram=真诚分享、分点、emoji、话题标签；YouTube=信息更完整、逻辑清晰；公众号/Blog=书面、有小标题、适合深读；X=一句话金句 + 简短展开。",
+"抖音/视频号/小红书/公众号用中文；TikTok/YouTube/Instagram/X/Blog 用英文。",
+"",
+"规则：核心观点一致，只改表达与结构；不编造；每个版本前用等号包住平台名做标题分隔。"
+].join(NL);
+function ver(){return localStorage.getItem("acd_ver")||"cn";}
+function setVer(v){try{localStorage.setItem("acd_ver",v);}catch(e){}applyVer();}
+function fillSel(id,arr){var sel=document.getElementById(id);var cur=sel.value;sel.innerHTML=arr.map(function(p){return "<option>"+p+"</option>";}).join("");if(arr.indexOf(cur)>=0)sel.value=cur;}
+function applyVer(){
+  var v=ver();
+  document.getElementById("seg_cn").className=(v==="cn")?"on":"";
+  document.getElementById("seg_intl").className=(v==="intl")?"on":"";
+  fillSel("clip_p",(v==="cn")?CN_CLIP:INTL_CLIP);
+  fillSel("tw_p",(v==="cn")?CN_TW:INTL_TW);
+  var mp=(v==="cn")?CN_MP:INTL_MP;
+  document.getElementById("mp_boxes").innerHTML=mp.map(function(p,i){return '<label class="chk"><input type="checkbox" value="'+p+'"'+(i<3?" checked":"")+'>'+p+"</label>";}).join("");
+}
+function src(){return (document.getElementById("src").value||"").trim();}
+function saveSrc(){try{localStorage.setItem("acd_src",document.getElementById("src").value);}catch(e){}}
+function loadSrc(){try{var s=localStorage.getItem("acd_src");if(s)document.getElementById("src").value=s;}catch(e){}}
+function clearSrc(){document.getElementById("src").value="";try{localStorage.removeItem("acd_src");}catch(e){}}
+document.getElementById("src").addEventListener("input",saveSrc);
+function need(){if(!src()){alert("请先贴入源内容");return false;}return true;}
+function aiList(){return (ver()==="cn")?CN_AI:INTL_AI;}
+function show(outId,aiId,text){
+  var o=document.getElementById(outId);o.textContent=text;o.style.display="block";
+  var ai=document.getElementById(aiId);ai.style.display="flex";ai.innerHTML="";
+  var mk=function(label,fn){var b=document.createElement("button");b.textContent=label;b.onclick=fn;return b;};
+  ai.appendChild(mk("一键复制",function(){copyText(text,this);}));
+  aiList().forEach(function(p){ai.appendChild(mk(p[0],function(){copyText(text,null);window.open(p[1],"_blank");}));});
+  o.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function copyText(t,btn){
+  var done=function(){if(btn){btn.textContent="已复制 ✓";setTimeout(function(){btn.textContent="一键复制";},1500);}};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,done);}else{done();}
+}
+function block(sys,inputs){return sys+NL+NL+"以下是本次输入："+NL+inputs;}
+function genClip(){if(!need())return;var inputs=["源内容："+src(),"条数："+(document.getElementById("clip_n").value||"4 条"),"平台："+document.getElementById("clip_p").value].join(NL);show("clip_out","clip_ai",block(P_CLIP,inputs));}
+function genTuwen(){if(!need())return;var inputs=["源内容："+src(),"目标平台："+document.getElementById("tw_p").value].join(NL);show("tw_out","tw_ai",block(P_TW,inputs));}
+function genMulti(){if(!need())return;var ps=[].slice.call(document.querySelectorAll("#mp_boxes input:checked")).map(function(x){return x.value;});if(!ps.length){alert("请至少勾一个平台");return;}var inputs=["源内容："+src(),"平台列表："+ps.join("、")].join(NL);show("mp_out","mp_ai",block(P_MP,inputs));}
+applyVer();loadSrc();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI 内容分发 · 分发物料生成器 v0.1</title>
 <style>
   :root{--bg:#0f1216;--card:#171b21;--line:#2a313a;--txt:#e6e9ee;--dim:#9aa4b2;--acc:#4f9cff;--ok:#33c27f;--warn:#f0a132}
